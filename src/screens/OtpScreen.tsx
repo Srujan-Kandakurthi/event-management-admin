@@ -1,0 +1,457 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Image,
+  Dimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowLeft, Pencil, ArrowRight, RefreshCw } from 'lucide-react-native';
+import { brand, fonts } from '../theme/brand';
+
+const logoSource = require('../../assets/images/mega-events-logo.jpg');
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const OTP_LENGTH = 4;
+const RESEND_SECONDS = 42;
+
+const webInputReset = {
+  outlineWidth: 0,
+  outline: 'none',
+  boxShadow: 'none',
+} as const;
+
+type OtpScreenProps = {
+  navigation: any;
+  route: {
+    params?: {
+      phone?: string;
+    };
+  };
+};
+
+export const OtpScreen = ({ navigation, route }: OtpScreenProps) => {
+  const phone = route.params?.phone || '98765 43210';
+  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
+  const inputsRef = useRef<(TextInput | null)[]>([]);
+
+  const isComplete = otp.every((digit) => digit.length === 1);
+  const isExpired = secondsLeft <= 0;
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [secondsLeft]);
+
+  const formattedTimer = `00:${String(secondsLeft).padStart(2, '0')}`;
+
+  const applyOtpValue = (raw: string, startIndex = 0) => {
+    const digits = raw.replace(/\D/g, '').slice(0, OTP_LENGTH - startIndex);
+    if (!digits) return;
+
+    const next = [...otp];
+    digits.split('').forEach((digit, offset) => {
+      next[startIndex + offset] = digit;
+    });
+    setOtp(next);
+
+    const focusAt = Math.min(startIndex + digits.length, OTP_LENGTH - 1);
+    inputsRef.current[focusAt]?.focus();
+    setFocusedIndex(focusAt);
+  };
+
+  const handleChange = (value: string, index: number) => {
+    if (value.length > 1) {
+      applyOtpValue(value, index);
+      return;
+    }
+
+    const digit = value.replace(/\D/g, '').slice(-1);
+    const next = [...otp];
+    next[index] = digit;
+    setOtp(next);
+
+    if (digit && index < OTP_LENGTH - 1) {
+      inputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handleKeyPress = (key: string, index: number) => {
+    if (key === 'Backspace' && !otp[index] && index > 0) {
+      inputsRef.current[index - 1]?.focus();
+    }
+  };
+
+  const handleResend = () => {
+    if (secondsLeft > 0) return;
+    setOtp(Array(OTP_LENGTH).fill(''));
+    setSecondsLeft(RESEND_SECONDS);
+    inputsRef.current[0]?.focus();
+    setFocusedIndex(0);
+  };
+
+  const handleVerify = () => {
+    if (!isComplete) return;
+    navigation.replace('MainTabs');
+  };
+
+  return (
+    <View style={styles.root}>
+      <LinearGradient
+        colors={['#FFF9EB', '#F8F4EA', '#FAF9F5']}
+        locations={[0, 0.45, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.blobOne} />
+        <View style={styles.blobTwo} />
+        <View style={styles.blobThree} />
+        <View style={styles.blobRing} />
+
+        <SafeAreaView edges={['top']} style={styles.heroSafe}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            hitSlop={12}
+          >
+            <ArrowLeft size={24} color={brand.heading} strokeWidth={2.25} />
+          </TouchableOpacity>
+
+          <View style={styles.heroCopy}>
+            <Text style={styles.hello}>Verify Code</Text>
+            <Text style={styles.helloSub}>Enter the 4-digit code we just sent you.</Text>
+          </View>
+        </SafeAreaView>
+      </LinearGradient>
+
+      <KeyboardAvoidingView
+        style={styles.sheetWrap}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.sheet}>
+          <SafeAreaView style={styles.sheetInner} edges={['bottom']}>
+            <View style={styles.sheetBrand}>
+              <Image source={logoSource} style={styles.sheetLogo} resizeMode="contain" />
+              <Text style={styles.sheetBrandText}>MEGA EVENTS</Text>
+            </View>
+
+            <Text style={styles.sectionTitle}>Enter OTP</Text>
+
+            <View style={styles.phoneRow}>
+              <Text style={styles.phoneLabel}>Sent to </Text>
+              <Text style={styles.phone}>+91 {phone}</Text>
+              <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={8} style={styles.editBtn}>
+                <Pencil size={14} color={brand.body} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.otpRow}>
+              {otp.map((digit, index) => {
+                const isActive = focusedIndex === index;
+                return (
+                  <TextInput
+                    key={index}
+                    ref={(ref) => {
+                      inputsRef.current[index] = ref;
+                    }}
+                    style={[
+                      styles.otpBox,
+                      webInputReset,
+                      isActive && styles.otpBoxActive,
+                      !!digit && !isActive && styles.otpBoxFilled,
+                    ]}
+                    value={digit}
+                    onChangeText={(value) => handleChange(value, index)}
+                    onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, index)}
+                    onFocus={() => setFocusedIndex(index)}
+                    keyboardType="number-pad"
+                    maxLength={OTP_LENGTH}
+                    selectTextOnFocus
+                    autoFocus={index === 0}
+                    textContentType="oneTimeCode"
+                    autoComplete="sms-otp"
+                    underlineColorAndroid="transparent"
+                  />
+                );
+              })}
+            </View>
+
+            <View style={styles.resendBlock}>
+              {isExpired ? (
+                <Text style={styles.resendHint}>OTP expired. Request a new code to continue.</Text>
+              ) : (
+                <>
+                  <Text style={styles.resendHint}>Didn't get OTP?</Text>
+                  <Text style={[styles.resendAction, styles.resendDisabled]}>
+                    Resend code in {formattedTimer}
+                  </Text>
+                </>
+              )}
+            </View>
+
+            <View style={styles.flexGrow} />
+
+            {isExpired ? (
+              <TouchableOpacity style={styles.cta} activeOpacity={0.88} onPress={handleResend}>
+                <RefreshCw size={18} color={brand.onGold} strokeWidth={2.25} />
+                <Text style={styles.ctaText}>Resend OTP</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.cta, !isComplete && styles.ctaDisabled]}
+                activeOpacity={0.88}
+                onPress={handleVerify}
+                disabled={!isComplete}
+              >
+                <Text style={styles.ctaText}>Verify</Text>
+                <ArrowRight size={18} color={brand.onGold} strokeWidth={2.25} />
+              </TouchableOpacity>
+            )}
+          </SafeAreaView>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+};
+
+const HERO_HEIGHT = Math.max(170, SCREEN_HEIGHT * 0.24);
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: brand.white,
+  },
+  hero: {
+    height: HERO_HEIGHT,
+    paddingHorizontal: 24,
+    overflow: 'hidden',
+  },
+  heroSafe: {
+    flex: 1,
+    justifyContent: 'flex-start',
+    paddingTop: 4,
+    paddingBottom: 28,
+    gap: 18,
+  },
+  blobOne: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: 'rgba(212, 175, 55, 0.18)',
+    top: -70,
+    right: -50,
+  },
+  blobTwo: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(233, 195, 73, 0.14)',
+    bottom: 8,
+    left: -40,
+  },
+  blobThree: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(212, 175, 55, 0.12)',
+    top: 95,
+    left: 80,
+  },
+  blobRing: {
+    position: 'absolute',
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    borderWidth: 14,
+    borderColor: 'rgba(212, 175, 55, 0.12)',
+    top: 28,
+    right: 36,
+  },
+  backBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    paddingRight: 8,
+  },
+  heroCopy: {
+    alignItems: 'flex-start',
+  },
+  hello: {
+    fontSize: 28,
+    fontFamily: fonts.bold,
+    color: brand.heading,
+    marginBottom: 4,
+  },
+  helloSub: {
+    fontSize: 14,
+    fontFamily: fonts.regular,
+    color: brand.body,
+    lineHeight: 20,
+    maxWidth: 280,
+  },
+  sheetWrap: {
+    flex: 1,
+    marginTop: -20,
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: brand.white,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 24,
+    paddingTop: 20,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 12,
+      },
+      android: { elevation: 8 },
+      default: { boxShadow: '0 -8px 24px rgba(0,0,0,0.06)' },
+    }),
+  },
+  sheetInner: {
+    flex: 1,
+  },
+  sheetBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  sheetLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: 10,
+  },
+  sheetBrandText: {
+    fontSize: 16,
+    fontFamily: fonts.bold,
+    color: brand.heading,
+    letterSpacing: 1,
+  },
+  sectionTitle: {
+    fontSize: 24,
+    fontFamily: fonts.bold,
+    color: brand.heading,
+    marginBottom: 10,
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  phoneLabel: {
+    fontSize: 14,
+    fontFamily: fonts.regular,
+    color: brand.body,
+  },
+  phone: {
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    color: brand.heading,
+  },
+  editBtn: {
+    marginLeft: 8,
+    padding: 4,
+  },
+  otpRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+    gap: 12,
+    marginBottom: 22,
+  },
+  otpBox: {
+    flexGrow: 1,
+    flexBasis: 0,
+    flexShrink: 1,
+    minWidth: 0,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: '#F6F6F6',
+    borderWidth: 1,
+    borderColor: '#EFEFEF',
+    textAlign: 'center',
+    fontSize: 24,
+    fontFamily: fonts.bold,
+    color: brand.heading,
+    paddingHorizontal: 0,
+  },
+  otpBoxActive: {
+    backgroundColor: brand.white,
+    borderColor: brand.gold,
+    ...Platform.select({
+      web: { boxShadow: '0 0 0 3px rgba(212, 175, 55, 0.12)' },
+      default: {
+        shadowColor: brand.gold,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.16,
+        shadowRadius: 6,
+        elevation: 2,
+      },
+    }),
+  },
+  otpBoxFilled: {
+    backgroundColor: brand.white,
+    borderColor: brand.border,
+  },
+  resendBlock: {
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  resendHint: {
+    fontSize: 13,
+    fontFamily: fonts.regular,
+    color: brand.body,
+  },
+  resendAction: {
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    color: brand.goldDark,
+    textDecorationLine: 'underline',
+  },
+  resendDisabled: {
+    color: '#A8A096',
+    textDecorationLine: 'none',
+  },
+  flexGrow: {
+    flex: 1,
+    minHeight: 20,
+  },
+  cta: {
+    backgroundColor: brand.gold,
+    borderRadius: 999,
+    minHeight: 54,
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+    gap: 8,
+  },
+  ctaDisabled: {
+    opacity: 0.45,
+  },
+  ctaText: {
+    color: brand.onGold,
+    fontSize: 15,
+    fontFamily: fonts.bold,
+  },
+});
