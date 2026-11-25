@@ -9,6 +9,8 @@ import {
   Image,
   StyleSheet,
   Dimensions,
+  ScrollView,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,15 +37,17 @@ export const LoginScreen = ({ navigation }: any) => {
   };
 
   const handleSendOtp = () => {
+    Keyboard.dismiss();
     const digits = phone.replace(/\D/g, '');
     navigation.navigate('Otp', {
       phone: digits.length === 10 ? formatPhone(digits) : '98765 43210',
     });
   };
 
+  const Sheet = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
+
   return (
     <View style={styles.root}>
-      {/* Light premium header */}
       <LinearGradient
         colors={['#FFF9EB', '#F8F4EA', '#FAF9F5']}
         locations={[0, 0.45, 1]}
@@ -72,65 +76,74 @@ export const LoginScreen = ({ navigation }: any) => {
         </SafeAreaView>
       </LinearGradient>
 
-      {/* Overlapping white sheet */}
-      <KeyboardAvoidingView
+      <Sheet
         style={styles.sheetWrap}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        {...(Platform.OS === 'ios' ? { behavior: 'padding' as const } : {})}
       >
         <View style={styles.sheet}>
           <SafeAreaView style={styles.sheetInner} edges={['bottom']}>
-            <Text style={styles.signIn}>Sign in</Text>
-            <Text style={styles.signInSub}>Manage your bookings, leads & events.</Text>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              contentContainerStyle={styles.sheetScroll}
+            >
+              <View style={styles.sheetContent}>
+                <Text style={styles.signIn}>Sign in</Text>
+                <Text style={styles.signInSub}>Manage your bookings, leads & events.</Text>
 
-            <View style={[styles.inputWrap, focused && styles.inputWrapFocused]}>
-              <View style={styles.inputPrefix}>
-                <View style={styles.inputIcon}>
-                  <Smartphone size={18} color={brand.body} strokeWidth={2} />
+                <View style={[styles.inputWrap, focused && styles.inputWrapFocused]}>
+                  <View style={styles.inputPrefix}>
+                    <View style={styles.inputIcon}>
+                      <Smartphone size={18} color={brand.body} strokeWidth={2} />
+                    </View>
+                    <View style={styles.countryBlock}>
+                      <Text style={styles.flag}>🇮🇳</Text>
+                      <Text style={styles.countryCode}>+91</Text>
+                    </View>
+                    <View style={styles.divider} />
+                  </View>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="00000 00000"
+                    placeholderTextColor="#B0ADA5"
+                    value={phone}
+                    onChangeText={(text) => setPhone(formatPhone(text))}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    keyboardType="phone-pad"
+                    maxLength={11}
+                    underlineColorAndroid="transparent"
+                    textAlignVertical="center"
+                  />
+                  <View style={[styles.clearBtn, phone.length === 0 && styles.clearBtnHidden]}>
+                    <TouchableOpacity
+                      onPress={() => setPhone('')}
+                      hitSlop={8}
+                      disabled={phone.length === 0}
+                    >
+                      <CircleX size={17} color="#A8A096" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                <View style={styles.countryBlock}>
-                  <Text style={styles.flag}>🇮🇳</Text>
-                  <Text style={styles.countryCode}>+91</Text>
+
+                <View style={styles.hintRow}>
+                  <Lock size={12} color={brand.body} strokeWidth={2} />
+                  <Text style={styles.hint}>We'll send a secure 4-digit OTP</Text>
                 </View>
-                <View style={styles.divider} />
-              </View>
-              <TextInput
-                style={[styles.input, webInputReset]}
-                placeholder="00000 00000"
-                placeholderTextColor="#B0ADA5"
-                value={phone}
-                onChangeText={(text) => setPhone(formatPhone(text))}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                keyboardType="phone-pad"
-                maxLength={11}
-                underlineColorAndroid="transparent"
-                textAlignVertical="center"
-              />
-              {phone.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => setPhone('')}
-                  hitSlop={8}
-                  style={styles.clearBtn}
-                >
-                  <CircleX size={17} color="#A8A096" />
+
+                <View style={styles.flexGrow} />
+
+                <TouchableOpacity style={styles.cta} activeOpacity={0.88} onPress={handleSendOtp}>
+                  <Text style={styles.ctaText}>Send OTP</Text>
+                  <ArrowRight size={18} color={brand.onGold} strokeWidth={2.25} />
                 </TouchableOpacity>
-              )}
-            </View>
-
-            <View style={styles.hintRow}>
-              <Lock size={12} color={brand.body} strokeWidth={2} />
-              <Text style={styles.hint}>We'll send a secure 4-digit OTP</Text>
-            </View>
-
-            <View style={styles.flexGrow} />
-
-            <TouchableOpacity style={styles.cta} activeOpacity={0.88} onPress={handleSendOtp}>
-              <Text style={styles.ctaText}>Send OTP</Text>
-              <ArrowRight size={18} color={brand.onGold} strokeWidth={2.25} />
-            </TouchableOpacity>
+              </View>
+            </ScrollView>
           </SafeAreaView>
         </View>
-      </KeyboardAvoidingView>
+      </Sheet>
     </View>
   );
 };
@@ -261,6 +274,12 @@ const styles = StyleSheet.create({
   sheetInner: {
     flex: 1,
   },
+  sheetScroll: {
+    flexGrow: 1,
+  },
+  sheetContent: {
+    flexGrow: 1,
+  },
   signIn: {
     fontSize: 26,
     fontFamily: fonts.bold,
@@ -279,23 +298,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6F6F6',
     borderRadius: 14,
     paddingHorizontal: 14,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#EFEFEF',
     height: 54,
   },
   inputWrapFocused: {
     backgroundColor: brand.white,
     borderColor: brand.gold,
-    ...Platform.select({
-      web: { boxShadow: '0 0 0 3px rgba(212, 175, 55, 0.12)' },
-      default: {
-        shadowColor: brand.gold,
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.16,
-        shadowRadius: 6,
-        elevation: 2,
-      },
-    }),
   },
   inputPrefix: {
     flexDirection: 'row',
@@ -360,6 +369,9 @@ const styles = StyleSheet.create({
     width: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  clearBtnHidden: {
+    opacity: 0,
   },
   hintRow: {
     flexDirection: 'row',

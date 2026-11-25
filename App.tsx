@@ -97,13 +97,39 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <NavigationContainer>
-        <RootStack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false }}>
-          <RootStack.Screen name="Splash" component={SplashScreen} />
-          <RootStack.Screen name="Login" component={LoginScreen} />
+        <RootStack.Navigator
+          initialRouteName="Splash"
+          screenOptions={{
+            headerShown: false,
+            animation: 'slide_from_right',
+            animationDuration: 280,
+            gestureEnabled: true,
+            fullScreenGestureEnabled: true,
+            animationTypeForReplace: 'push',
+          }}
+        >
+          <RootStack.Screen
+            name="Splash"
+            component={SplashScreen}
+            options={{ animation: 'fade', gestureEnabled: false }}
+          />
+          <RootStack.Screen
+            name="Login"
+            component={LoginScreen}
+            options={{ animation: 'fade', gestureEnabled: false }}
+          />
           <RootStack.Screen name="Otp" component={OtpScreen} />
-          <RootStack.Screen name="MainTabs" component={MainTabs} />
+          <RootStack.Screen
+            name="MainTabs"
+            component={MainTabs}
+            options={{ animation: 'fade', gestureEnabled: false }}
+          />
           <RootStack.Screen name="VisitorProfile" component={VisitorProfileScreen} />
-          <RootStack.Screen name="AddVisitor" component={AddVisitorScreen} />
+          <RootStack.Screen
+            name="AddVisitor"
+            component={AddVisitorScreen}
+            options={{ animation: 'slide_from_bottom' }}
+          />
           <RootStack.Screen name="Settings" component={SettingsScreen} />
         </RootStack.Navigator>
       </NavigationContainer>

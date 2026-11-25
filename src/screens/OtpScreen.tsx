@@ -9,6 +9,9 @@ import {
   StyleSheet,
   Image,
   Dimensions,
+  ScrollView,
+  Keyboard,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,73 +41,55 @@ type OtpScreenProps = {
 
 export const OtpScreen = ({ navigation, route }: OtpScreenProps) => {
   const phone = route.params?.phone || '98765 43210';
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [otp, setOtp] = useState('');
+  const [focused, setFocused] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
-  const inputsRef = useRef<(TextInput | null)[]>([]);
+  const inputRef = useRef<TextInput>(null);
 
-  const isComplete = otp.every((digit) => digit.length === 1);
+  const isComplete = otp.length === OTP_LENGTH;
   const isExpired = secondsLeft <= 0;
+  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => otp[i] ?? '');
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    const timer = setTimeout(() => {
+      setSecondsLeft((prev) => prev - 1);
     }, 1000);
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [secondsLeft]);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   const formattedTimer = `00:${String(secondsLeft).padStart(2, '0')}`;
 
-  const applyOtpValue = (raw: string, startIndex = 0) => {
-    const digits = raw.replace(/\D/g, '').slice(0, OTP_LENGTH - startIndex);
-    if (!digits) return;
-
-    const next = [...otp];
-    digits.split('').forEach((digit, offset) => {
-      next[startIndex + offset] = digit;
-    });
-    setOtp(next);
-
-    const focusAt = Math.min(startIndex + digits.length, OTP_LENGTH - 1);
-    inputsRef.current[focusAt]?.focus();
-    setFocusedIndex(focusAt);
-  };
-
-  const handleChange = (value: string, index: number) => {
-    if (value.length > 1) {
-      applyOtpValue(value, index);
-      return;
-    }
-
-    const digit = value.replace(/\D/g, '').slice(-1);
-    const next = [...otp];
-    next[index] = digit;
-    setOtp(next);
-
-    if (digit && index < OTP_LENGTH - 1) {
-      inputsRef.current[index + 1]?.focus();
-    }
-  };
-
-  const handleKeyPress = (key: string, index: number) => {
-    if (key === 'Backspace' && !otp[index] && index > 0) {
-      inputsRef.current[index - 1]?.focus();
-    }
+  const handleChange = (value: string) => {
+    setOtp(value.replace(/\D/g, '').slice(0, OTP_LENGTH));
   };
 
   const handleResend = () => {
     if (secondsLeft > 0) return;
-    setOtp(Array(OTP_LENGTH).fill(''));
+    setOtp('');
     setSecondsLeft(RESEND_SECONDS);
-    inputsRef.current[0]?.focus();
-    setFocusedIndex(0);
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const handleVerify = () => {
     if (!isComplete) return;
+    Keyboard.dismiss();
     navigation.replace('MainTabs');
   };
+
+  const focusInput = () => {
+    inputRef.current?.focus();
+  };
+
+  const Sheet = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
+  const activeIndex = Math.min(otp.length, OTP_LENGTH - 1);
 
   return (
     <View style={styles.root}>
@@ -136,92 +121,110 @@ export const OtpScreen = ({ navigation, route }: OtpScreenProps) => {
         </SafeAreaView>
       </LinearGradient>
 
-      <KeyboardAvoidingView
+      <Sheet
         style={styles.sheetWrap}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        {...(Platform.OS === 'ios' ? { behavior: 'padding' as const } : {})}
       >
         <View style={styles.sheet}>
           <SafeAreaView style={styles.sheetInner} edges={['bottom']}>
-            <View style={styles.sheetBrand}>
-              <Image source={logoSource} style={styles.sheetLogo} resizeMode="contain" />
-              <Text style={styles.sheetBrandText}>MEGA EVENTS</Text>
-            </View>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              contentContainerStyle={styles.sheetScroll}
+            >
+              <View style={styles.sheetContent}>
+                <View style={styles.sheetBrand}>
+                  <Image source={logoSource} style={styles.sheetLogo} resizeMode="contain" />
+                  <Text style={styles.sheetBrandText}>MEGA EVENTS</Text>
+                </View>
 
-            <Text style={styles.sectionTitle}>Enter OTP</Text>
+                <Text style={styles.sectionTitle}>Enter OTP</Text>
 
-            <View style={styles.phoneRow}>
-              <Text style={styles.phoneLabel}>Sent to </Text>
-              <Text style={styles.phone}>+91 {phone}</Text>
-              <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={8} style={styles.editBtn}>
-                <Pencil size={14} color={brand.body} />
-              </TouchableOpacity>
-            </View>
+                <View style={styles.phoneRow}>
+                  <Text style={styles.phoneLabel}>Sent to </Text>
+                  <Text style={styles.phone}>+91 {phone}</Text>
+                  <TouchableOpacity
+                    onPress={() => navigation.goBack()}
+                    hitSlop={8}
+                    style={styles.editBtn}
+                  >
+                    <Pencil size={14} color={brand.body} />
+                  </TouchableOpacity>
+                </View>
 
-            <View style={styles.otpRow}>
-              {otp.map((digit, index) => {
-                const isActive = focusedIndex === index;
-                return (
+                <Pressable style={styles.otpRow} onPress={focusInput}>
+                  {digits.map((digit, index) => {
+                    const isActive = focused && index === activeIndex;
+                    return (
+                      <View
+                        key={index}
+                        style={[
+                          styles.otpBox,
+                          isActive && styles.otpBoxActive,
+                          !!digit && !isActive && styles.otpBoxFilled,
+                        ]}
+                      >
+                        <Text style={styles.otpDigit}>{digit}</Text>
+                      </View>
+                    );
+                  })}
+
                   <TextInput
-                    key={index}
-                    ref={(ref) => {
-                      inputsRef.current[index] = ref;
-                    }}
-                    style={[
-                      styles.otpBox,
-                      webInputReset,
-                      isActive && styles.otpBoxActive,
-                      !!digit && !isActive && styles.otpBoxFilled,
-                    ]}
-                    value={digit}
-                    onChangeText={(value) => handleChange(value, index)}
-                    onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, index)}
-                    onFocus={() => setFocusedIndex(index)}
+                    ref={inputRef}
+                    style={[styles.hiddenInput, webInputReset]}
+                    value={otp}
+                    onChangeText={handleChange}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
                     keyboardType="number-pad"
                     maxLength={OTP_LENGTH}
-                    selectTextOnFocus
-                    autoFocus={index === 0}
                     textContentType="oneTimeCode"
                     autoComplete="sms-otp"
+                    caretHidden
                     underlineColorAndroid="transparent"
+                    importantForAutofill="yes"
                   />
-                );
-              })}
-            </View>
+                </Pressable>
 
-            <View style={styles.resendBlock}>
-              {isExpired ? (
-                <Text style={styles.resendHint}>OTP expired. Request a new code to continue.</Text>
-              ) : (
-                <>
-                  <Text style={styles.resendHint}>Didn't get OTP?</Text>
-                  <Text style={[styles.resendAction, styles.resendDisabled]}>
-                    Resend code in {formattedTimer}
-                  </Text>
-                </>
-              )}
-            </View>
+                <View style={styles.resendBlock}>
+                  {isExpired ? (
+                    <Text style={styles.resendHint}>
+                      OTP expired. Request a new code to continue.
+                    </Text>
+                  ) : (
+                    <>
+                      <Text style={styles.resendHint}>Didn't get OTP?</Text>
+                      <Text style={[styles.resendAction, styles.resendDisabled]}>
+                        Resend code in {formattedTimer}
+                      </Text>
+                    </>
+                  )}
+                </View>
 
-            <View style={styles.flexGrow} />
+                <View style={styles.flexGrow} />
 
-            {isExpired ? (
-              <TouchableOpacity style={styles.cta} activeOpacity={0.88} onPress={handleResend}>
-                <RefreshCw size={18} color={brand.onGold} strokeWidth={2.25} />
-                <Text style={styles.ctaText}>Resend OTP</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={[styles.cta, !isComplete && styles.ctaDisabled]}
-                activeOpacity={0.88}
-                onPress={handleVerify}
-                disabled={!isComplete}
-              >
-                <Text style={styles.ctaText}>Verify</Text>
-                <ArrowRight size={18} color={brand.onGold} strokeWidth={2.25} />
-              </TouchableOpacity>
-            )}
+                {isExpired ? (
+                  <TouchableOpacity style={styles.cta} activeOpacity={0.88} onPress={handleResend}>
+                    <RefreshCw size={18} color={brand.onGold} strokeWidth={2.25} />
+                    <Text style={styles.ctaText}>Resend OTP</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.cta, !isComplete && styles.ctaDisabled]}
+                    activeOpacity={0.88}
+                    onPress={handleVerify}
+                    disabled={!isComplete}
+                  >
+                    <Text style={styles.ctaText}>Verify</Text>
+                    <ArrowRight size={18} color={brand.onGold} strokeWidth={2.25} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </ScrollView>
           </SafeAreaView>
         </View>
-      </KeyboardAvoidingView>
+      </Sheet>
     </View>
   );
 };
@@ -328,6 +331,12 @@ const styles = StyleSheet.create({
   sheetInner: {
     flex: 1,
   },
+  sheetScroll: {
+    flexGrow: 1,
+  },
+  sheetContent: {
+    flexGrow: 1,
+  },
   sheetBrand: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -371,6 +380,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   otpRow: {
+    position: 'relative',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -386,31 +396,28 @@ const styles = StyleSheet.create({
     height: 58,
     borderRadius: 14,
     backgroundColor: '#F6F6F6',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#EFEFEF',
-    textAlign: 'center',
-    fontSize: 24,
-    fontFamily: fonts.bold,
-    color: brand.heading,
-    paddingHorizontal: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   otpBoxActive: {
     backgroundColor: brand.white,
     borderColor: brand.gold,
-    ...Platform.select({
-      web: { boxShadow: '0 0 0 3px rgba(212, 175, 55, 0.12)' },
-      default: {
-        shadowColor: brand.gold,
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.16,
-        shadowRadius: 6,
-        elevation: 2,
-      },
-    }),
   },
   otpBoxFilled: {
     backgroundColor: brand.white,
     borderColor: brand.border,
+  },
+  otpDigit: {
+    fontSize: 24,
+    fontFamily: fonts.bold,
+    color: brand.heading,
+  },
+  hiddenInput: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.02,
+    color: 'transparent',
   },
   resendBlock: {
     alignItems: 'flex-start',

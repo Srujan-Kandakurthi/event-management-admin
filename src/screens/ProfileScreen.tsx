@@ -132,11 +132,11 @@ export const ProfileScreen = ({ navigation }: ProfileScreenProps) => {
         </View>
 
         <TouchableOpacity
-          className="bg-[#FDECEC] rounded-2xl py-4 flex-row items-center justify-center"
+          className="bg-black rounded-2xl py-4 flex-row items-center justify-center"
           onPress={() => navigation.getParent()?.replace('Login')}
         >
-          <Ionicons name="log-out-outline" size={18} color="#C0392B" />
-          <Text className="text-[15px] font-inter-semibold text-[#C0392B] ml-2">Log Out</Text>
+          <Ionicons name="log-out-outline" size={18} color="#FFFFFF" />
+          <Text className="text-[15px] font-inter-semibold text-white ml-2">Log Out</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
